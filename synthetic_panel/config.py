@@ -217,7 +217,6 @@ def get_config_fingerprint(personas_tested: list[str] | None = None) -> dict:
         yaml.dump(anchors_data, sort_keys=True).encode()
     ).hexdigest()[:12]
 
-    # Build full fingerprint
     fingerprint = {
         "version": "1.0",  # Schema version for future compatibility
         "llm": {
@@ -431,7 +430,6 @@ def is_multi_set_format(reference_statements: dict) -> bool:
 
 def load_responses() -> list[dict]:
     """Load existing responses from disk (supports gzip compression)."""
-    # Try compressed file first
     if RESPONSES_PATH_GZ.exists():
         try:
             with gzip.open(RESPONSES_PATH_GZ, "rt", encoding="utf-8") as f:
