@@ -226,10 +226,19 @@ def score_reaction_handoff(
     by_key: dict[tuple[str, str, int], dict] = {}
     issues: list[dict] = []
     for record in records:
+        if not isinstance(record, dict):
+            raise SeamInputError("invalid reaction record: expected an object")
+        raw_index = record.get("sample_index", -1)
+        if type(raw_index) not in (int, str):
+            raise SeamInputError("invalid reaction sample_index: expected an integer")
+        try:
+            sample_index = int(raw_index)
+        except ValueError as exc:
+            raise SeamInputError("invalid reaction sample_index: expected an integer") from exc
         key = (
             str(record.get("variant_id")),
             str(record.get("persona_id")),
-            int(record.get("sample_index", -1)),
+            sample_index,
         )
         if key in expected_keys:
             if key in by_key:

@@ -1,4 +1,4 @@
-"""Fixture-only tests for duplicate sample keys at the score-reactions CLI."""
+"""Fixture-only tests for input validation at the score-reactions CLI."""
 
 import json
 
@@ -10,6 +10,10 @@ from synthetic_panel import cli, embeddings, testing
 ORIGINAL = "The original positive reaction describes a useful benefit in this fixture."
 CONFLICT = "The replacement positive reaction claims a stronger different benefit."
 OTHER = "This second independent reaction describes a more limited benefit."
+
+
+def _sample(index, reaction, *, variant="copy", persona="reader"):
+    return {"variant_id": variant, "persona_id": persona, "sample_index": index, "reaction": reaction}
 
 
 @pytest.fixture
@@ -30,11 +34,8 @@ def score_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(testing, "calculate_ssr_score", score)
     monkeypatch.setattr(embeddings, "get_embeddings_batch", embed)
 
-    def run(first_sample_reactions):
-        records = [
-            {"variant_id": "copy", "persona_id": "reader", "sample_index": index, "reaction": reaction}
-            for index, reaction in [(0, value) for value in first_sample_reactions] + [(1, OTHER)]
-        ]
+    def run(first_sample_records):
+        records = [*first_sample_records, _sample(1, OTHER)]
         path.write_text(json.dumps({
             "schema_version": testing.PROMPT_SCHEMA_VERSION,
             "variants": {"copy": "Fixture copy"},
@@ -54,7 +55,7 @@ def score_cli(tmp_path, monkeypatch):
 ], ids=["conflict", "reversed-conflict", "identical-repeat"])
 def test_duplicate_expected_sample_refuses_before_scoring(score_cli, capsys, reactions):
     run, calls = score_cli
-    code = run(reactions)
+    code = run([_sample(0, reaction) for reaction in reactions])
     captured = capsys.readouterr()
     assert code == 2
     assert captured.out == ""
@@ -64,12 +65,69 @@ def test_duplicate_expected_sample_refuses_before_scoring(score_cli, capsys, rea
     assert calls == []
 
 
-def test_unique_expected_samples_keep_the_existing_result(score_cli, capsys):
+@pytest.mark.parametrize("index", [0, "0", "  +0 "], ids=["integer", "integer-string", "normalized-string"])
+def test_unique_expected_samples_keep_the_existing_result(score_cli, capsys, index):
     run, calls = score_cli
-    assert run((ORIGINAL,)) == 0
+    assert run([_sample(index, ORIGINAL)]) == 0
     captured = capsys.readouterr()
     assert captured.err == ""
     result = json.loads(captured.out)
     assert result["comparability"]["verdict"] == "comparable"
     assert result["ranking"] == [{"rank": 1, "score": 2.5, "variant_id": "copy"}]
     assert calls == [("score", ORIGINAL), ("score", OTHER), ("embed", (ORIGINAL, OTHER))]
+
+
+@pytest.mark.parametrize("row, message", [
+    (None, "invalid reaction record: expected an object"),
+    ([], "invalid reaction record: expected an object"),
+    (0.5, "invalid reaction record: expected an object"),
+    (_sample(0.5, ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample(-0.5, ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample(0.0, ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample(False, ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample(True, ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample(None, ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample("bad", ORIGINAL), "invalid reaction sample_index: expected an integer"),
+    (_sample([], ORIGINAL), "invalid reaction sample_index: expected an integer"),
+], ids=["null-row", "list-row", "number-row", "fraction", "negative-fraction", "integer-float",
+        "false", "true", "null-index", "nonnumeric-string", "list-index"])
+def test_invalid_records_refuse_before_scoring(score_cli, capsys, row, message):
+    run, calls = score_cli
+    assert run([row]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == [f"error: {message}"]
+    assert calls == []
+
+
+def test_invalid_later_record_refuses_before_scoring_earlier_valid_record(score_cli, capsys):
+    run, calls = score_cli
+    assert run([_sample(0, ORIGINAL), _sample(None, CONFLICT)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == ["error: invalid reaction sample_index: expected an integer"]
+    assert calls == []
+
+
+@pytest.mark.parametrize("row", [
+    {"variant_id": "copy", "persona_id": "reader", "reaction": ORIGINAL},
+    _sample(2, ORIGINAL),
+    _sample(0, ORIGINAL, variant="unrelated"),
+    _sample(0, ORIGINAL, persona="unrelated"),
+], ids=["missing-index", "out-of-range", "other-variant", "other-persona"])
+def test_ignored_rows_keep_the_existing_missing_sample_result(score_cli, capsys, row):
+    run, calls = score_cli
+    assert run([row]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    result = json.loads(captured.out)
+    assert result["ranking"] == []
+    assert result["comparability"]["verdict"] == "not_comparable"
+    assert result["comparability"]["issues"] == [{
+        "code": "missing_sample",
+        "variant_id": "copy",
+        "persona_id": "reader",
+        "sample_index": 0,
+        "message": "missing expected reaction sample",
+    }]
+    assert calls == [("score", OTHER), ("embed", (OTHER,))]
