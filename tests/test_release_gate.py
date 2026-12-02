@@ -14,6 +14,15 @@ HOLDER = f"{BRAND} LLC"
 HOLDER_LINE = f"Copyright (c) 2026 {HOLDER} (House of Vibe, https://houseofvibe.ai)"
 
 
+def _invoke_release_gate(repo):
+    return subprocess.run(
+        ["bash", str(repo / "scripts/release_gate.sh")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def run_gate(tmp_path, content, filename="sample.md"):
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -28,12 +37,7 @@ def run_gate(tmp_path, content, filename="sample.md"):
         ["git", "-C", str(repo), "config", "color.grep", "always"], check=True
     )
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
-    return subprocess.run(
-        ["bash", str(repo / "scripts/release_gate.sh")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return _invoke_release_gate(repo)
 
 
 @pytest.mark.parametrize("url", [LEGACY_URL, CANONICAL_URL])
@@ -121,12 +125,7 @@ def test_brand_filter_failure_fails_gate(tmp_path):
     (repo / "scripts/check_brand_terms.py").write_text(
         "raise RuntimeError('filter unavailable')\n"
     )
-    result = subprocess.run(
-        ["bash", str(repo / "scripts/release_gate.sh")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _invoke_release_gate(repo)
     assert result.returncode != 0
     assert "RELEASE GATE: CLEAN" not in result.stdout
 
@@ -277,11 +276,6 @@ def test_this_repository_passes_its_own_gate_with_the_company_notice(tmp_path):
     (repo / "LICENSE").write_text(license_text.replace(notice[0], HOLDER_LINE, 1))
     subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
-    result = subprocess.run(
-        ["bash", str(repo / "scripts/release_gate.sh")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _invoke_release_gate(repo)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RELEASE GATE: CLEAN" in result.stdout
