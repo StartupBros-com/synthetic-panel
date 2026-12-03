@@ -342,7 +342,7 @@ def score_reaction_handoff(
                 "distribution": _average_distributions(distributions),
                 "sample_scores": scores,
                 "score_spread": score_spread,
-                "embedding_distance": embedding_distance,
+                "embedding_distance": embedding_distance if pairwise_distances else None,
             }
 
     per_variant = {}

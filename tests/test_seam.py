@@ -227,6 +227,44 @@ def test_score_reactions_json_cli_is_parseable_and_secret_free(
     assert "OPENAI_API_KEY" not in completed.stdout
 
 
+@pytest.mark.parametrize(("n_samples", "distance"), [(1, None), (2, 1.0)])
+def test_score_reactions_cli_json_represents_missing_distance_as_null(
+    n_samples, distance, prompt_handoff, tmp_path, monkeypatch, capsys
+):
+    from synthetic_panel import testing
+    from synthetic_panel.cli import main
+
+    payload = _reaction_handoff(prompt_handoff)
+    payload["n_samples"] = n_samples
+    payload["records"] = [
+        record for record in payload["records"] if record["sample_index"] < n_samples
+    ]
+    reactions_path = tmp_path / "reactions.json"
+    reactions_path.write_text(json.dumps(payload))
+    output_path = tmp_path / "score.json"
+
+    monkeypatch.setattr(
+        testing, "calculate_ssr_score", lambda *args, **kwargs: (4.0, [0, 0, 0, 1, 0], "ssr")
+    )
+    unit_vectors = ([1.0, 0.0], [0.0, 1.0])
+    monkeypatch.setattr(
+        embeddings, "get_embeddings_batch",
+        lambda texts: [unit_vectors[index % 2] for index, _ in enumerate(texts)],
+    )
+
+    assert main(["score-reactions", str(reactions_path), "--json", "--output", str(output_path)]) == 0
+
+    def reject_nonfinite(token):
+        pytest.fail(f"unexpected non-JSON number: {token}")
+
+    stdout = json.loads(capsys.readouterr().out, parse_constant=reject_nonfinite)
+    assert stdout == json.loads(output_path.read_text(), parse_constant=reject_nonfinite)
+    assert stdout["comparability"]["verdict"] == "comparable"
+    assert [group["embedding_distance"] for group in stdout["per_persona_variant"].values()] == [
+        distance
+    ] * len(VARIANTS)
+
+
 def test_score_reactions_missing_file_cli_exits_one_line_without_traceback(tmp_path):
     missing_path = tmp_path / "missing-reactions.json"
     completed = subprocess.run(
