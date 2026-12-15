@@ -31,3 +31,11 @@ markers = [
   "slow: tests that download or run local ML models",
   "model_dependent: tests whose exact behavior depends on an embedding model",
 ]
+
+[tool.uv]
+# Release-age floor for every uv resolve, Renovate's lock refresh (`uv lock --upgrade`)
+# included: Renovate passes uv no floor of its own, so this setting is the only one that applies.
+# 2 days is the shortest window Renovate waits (security fixes), so no update it proposes is
+# younger than this. uv.lock records it as exclude-newer-span; a later clock does not change
+# the lock.
+exclude-newer = "2 days"
