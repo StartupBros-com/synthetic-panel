@@ -32,6 +32,9 @@ markers = [
   "model_dependent: tests whose exact behavior depends on an embedding model",
 ]
 
+[dependency-groups]
+dev = ["pytest"]
+
 [tool.uv]
 # Release-age floor for every uv resolve, Renovate's lock refresh (`uv lock --upgrade`)
 # included: Renovate passes uv no floor of its own, so this setting is the only one that applies.
