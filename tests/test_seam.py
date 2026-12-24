@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from synthetic_panel import embeddings
+from synthetic_panel import embeddings, testing
 from synthetic_panel.config import load_default_anchors, load_personas
 from synthetic_panel.testing import (
     SeamInputError,
@@ -229,6 +229,27 @@ def test_score_reactions_json_cli_is_parseable_and_secret_free(
     assert parsed["ranking"]
     assert "sk-test-token-identifiable-secret" not in completed.stdout
     assert "OPENAI_API_KEY" not in completed.stdout
+
+
+def test_score_reactions_single_sample_result_is_strict_json(
+    prompt_handoff, tmp_path, monkeypatch
+):
+    payload = _reaction_handoff(prompt_handoff)
+    payload["n_samples"] = 1
+    payload["records"] = [r for r in payload["records"] if r["sample_index"] == 0]
+    reactions_path = tmp_path / "reactions.json"
+    reactions_path.write_text(json.dumps(payload))
+    monkeypatch.setattr(
+        testing, "calculate_ssr_score", lambda *a, **k: (4.0, [0, 0, 0, 1, 0], "ssr")
+    )
+    monkeypatch.setattr(
+        embeddings, "get_embeddings_batch", lambda texts: [[1.0, 0.0] for _ in texts]
+    )
+
+    result = score_reaction_handoff(reactions_path, reference_statements=load_default_anchors())
+
+    json.dumps(result, allow_nan=False)
+    assert {g["embedding_distance"] for g in result["per_persona_variant"].values()} == {None}
 
 
 def test_score_reactions_refuses_a_sample_answered_twice(prompt_handoff, tmp_path):
