@@ -23,7 +23,7 @@ from .testing import (
     DEFAULT_N_SAMPLES,
     DEFAULT_STIMULUS_TYPE,
     SeamInputError,
-    _display_results,
+    display_results,
     emit_prompt_handoff,
     score_reaction_handoff,
     write_prompt_handoff,
@@ -37,11 +37,6 @@ stdout_console = Console()
 
 class CLIError(Exception):
     """Raised for one-line actionable CLI errors."""
-
-
-def display_results(persona_name: str, persona_full_name: str, results: list):
-    """Display legacy test results in a formatted table."""
-    _display_results(stdout_console, persona_full_name, results)
 
 
 def _load_variants(args: argparse.Namespace) -> dict[str, str]:
