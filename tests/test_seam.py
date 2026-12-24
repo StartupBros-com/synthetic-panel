@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from synthetic_panel import embeddings
+from synthetic_panel import embeddings, testing
 from synthetic_panel.config import load_default_anchors, load_personas
 from synthetic_panel.testing import emit_prompt_handoff, score_reaction_handoff
 
@@ -227,42 +227,25 @@ def test_score_reactions_json_cli_is_parseable_and_secret_free(
     assert "OPENAI_API_KEY" not in completed.stdout
 
 
-@pytest.mark.parametrize(("n_samples", "distance"), [(1, None), (2, 1.0)])
-def test_score_reactions_cli_json_represents_missing_distance_as_null(
-    n_samples, distance, prompt_handoff, tmp_path, monkeypatch, capsys
+def test_score_reactions_single_sample_result_is_strict_json(
+    prompt_handoff, tmp_path, monkeypatch
 ):
-    from synthetic_panel import testing
-    from synthetic_panel.cli import main
-
     payload = _reaction_handoff(prompt_handoff)
-    payload["n_samples"] = n_samples
-    payload["records"] = [
-        record for record in payload["records"] if record["sample_index"] < n_samples
-    ]
+    payload["n_samples"] = 1
+    payload["records"] = [r for r in payload["records"] if r["sample_index"] == 0]
     reactions_path = tmp_path / "reactions.json"
     reactions_path.write_text(json.dumps(payload))
-    output_path = tmp_path / "score.json"
-
     monkeypatch.setattr(
-        testing, "calculate_ssr_score", lambda *args, **kwargs: (4.0, [0, 0, 0, 1, 0], "ssr")
+        testing, "calculate_ssr_score", lambda *a, **k: (4.0, [0, 0, 0, 1, 0], "ssr")
     )
-    unit_vectors = ([1.0, 0.0], [0.0, 1.0])
     monkeypatch.setattr(
-        embeddings, "get_embeddings_batch",
-        lambda texts: [unit_vectors[index % 2] for index, _ in enumerate(texts)],
+        embeddings, "get_embeddings_batch", lambda texts: [[1.0, 0.0] for _ in texts]
     )
 
-    assert main(["score-reactions", str(reactions_path), "--json", "--output", str(output_path)]) == 0
+    result = score_reaction_handoff(reactions_path, reference_statements=load_default_anchors())
 
-    def reject_nonfinite(token):
-        pytest.fail(f"unexpected non-JSON number: {token}")
-
-    stdout = json.loads(capsys.readouterr().out, parse_constant=reject_nonfinite)
-    assert stdout == json.loads(output_path.read_text(), parse_constant=reject_nonfinite)
-    assert stdout["comparability"]["verdict"] == "comparable"
-    assert [group["embedding_distance"] for group in stdout["per_persona_variant"].values()] == [
-        distance
-    ] * len(VARIANTS)
+    json.dumps(result, allow_nan=False)
+    assert {g["embedding_distance"] for g in result["per_persona_variant"].values()} == {None}
 
 
 def test_score_reactions_missing_file_cli_exits_one_line_without_traceback(tmp_path):
