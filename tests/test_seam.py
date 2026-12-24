@@ -10,7 +10,11 @@ import yaml
 
 from synthetic_panel import embeddings, testing
 from synthetic_panel.config import load_default_anchors, load_personas
-from synthetic_panel.testing import emit_prompt_handoff, score_reaction_handoff
+from synthetic_panel.testing import (
+    SeamInputError,
+    emit_prompt_handoff,
+    score_reaction_handoff,
+)
 
 
 VARIANTS = {
@@ -246,6 +250,18 @@ def test_score_reactions_single_sample_result_is_strict_json(
 
     json.dumps(result, allow_nan=False)
     assert {g["embedding_distance"] for g in result["per_persona_variant"].values()} == {None}
+
+
+def test_score_reactions_refuses_a_sample_answered_twice(prompt_handoff, tmp_path):
+    payload = _reaction_handoff(prompt_handoff)
+    payload["records"].append(
+        {**payload["records"][0], "reaction": REACTIONS_BY_VARIANT["strong"][0]}
+    )
+    reactions_path = tmp_path / "reactions.json"
+    reactions_path.write_text(json.dumps(payload))
+
+    with pytest.raises(SeamInputError, match=r"duplicate reaction sample \('weak', 'alex', 0\)"):
+        score_reaction_handoff(reactions_path, reference_statements=load_default_anchors())
 
 
 def test_score_reactions_missing_file_cli_exits_one_line_without_traceback(tmp_path):

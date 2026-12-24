@@ -232,6 +232,10 @@ def score_reaction_handoff(
             int(record.get("sample_index", -1)),
         )
         if key in expected_keys:
+            if key in by_key:
+                raise SeamInputError(
+                    f"duplicate reaction sample {key!r}: supply one record per sample"
+                )
             by_key[key] = record
 
     missing_keys = sorted(expected_keys - set(by_key))
