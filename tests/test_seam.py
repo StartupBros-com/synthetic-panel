@@ -10,7 +10,11 @@ import yaml
 
 from synthetic_panel import embeddings
 from synthetic_panel.config import load_default_anchors, load_personas
-from synthetic_panel.testing import emit_prompt_handoff, score_reaction_handoff
+from synthetic_panel.testing import (
+    SeamInputError,
+    emit_prompt_handoff,
+    score_reaction_handoff,
+)
 
 
 VARIANTS = {
@@ -225,6 +229,18 @@ def test_score_reactions_json_cli_is_parseable_and_secret_free(
     assert parsed["ranking"]
     assert "sk-test-token-identifiable-secret" not in completed.stdout
     assert "OPENAI_API_KEY" not in completed.stdout
+
+
+def test_score_reactions_refuses_a_sample_answered_twice(prompt_handoff, tmp_path):
+    payload = _reaction_handoff(prompt_handoff)
+    payload["records"].append(
+        {**payload["records"][0], "reaction": REACTIONS_BY_VARIANT["strong"][0]}
+    )
+    reactions_path = tmp_path / "reactions.json"
+    reactions_path.write_text(json.dumps(payload))
+
+    with pytest.raises(SeamInputError, match=r"duplicate reaction sample \('weak', 'alex', 0\)"):
+        score_reaction_handoff(reactions_path, reference_statements=load_default_anchors())
 
 
 def test_score_reactions_missing_file_cli_exits_one_line_without_traceback(tmp_path):
