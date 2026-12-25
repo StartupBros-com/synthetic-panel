@@ -36,7 +36,11 @@ from .config import (
     save_responses_to_disk,
     RESPONSES_PATH_GZ,
 )
-from .scoring import SSRScoringError, calculate_ssr_score
+from .scoring import (
+    SSRScoringError,
+    _average_distributions,
+    calculate_ssr_score,
+)
 
 PROMPT_SCHEMA_VERSION = 1
 DEFAULT_STIMULUS_TYPE = "headline"
@@ -95,10 +99,6 @@ __all__ = [
 ]
 
 console = Console()
-
-
-def _average_distributions(distributions: list[list[float]]) -> list[float]:
-    return [sum(d[i] for d in distributions) / len(distributions) for i in range(5)]
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
