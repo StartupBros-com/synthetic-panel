@@ -43,7 +43,6 @@ def _retry_api_call(fn, *args, **kwargs):
         except Exception as e:
             last_exc = e
             err_str = str(e).lower()
-            # Retry on transient errors: 503, 429, timeout, connection
             is_transient = any(
                 s in err_str
                 for s in [
@@ -98,7 +97,6 @@ class EmbeddingCache:
         if cls._disk_cache is not None:
             return cls._disk_cache
 
-        # Try compressed cache first
         if _CACHE_PATH_GZ.exists():
             try:
                 with gzip.open(_CACHE_PATH_GZ, "rt", encoding="utf-8") as f:
@@ -311,24 +309,21 @@ def get_embedding(text: str) -> list[float]:
 
     Returns embedding as list of floats.
     """
-    # Check cache first
     cache = EmbeddingCache.get_disk_cache()
     cache_key = _get_cache_key(text)
 
     if cache_key in cache:
         return cache[cache_key]
 
-    # Fetch from provider
     provider = os.environ.get("SSR_EMBEDDING_PROVIDER", "local").lower()
 
     if provider == "gemini":
         embedding = _get_gemini_embedding(text)
     elif provider == "openai":
         embedding = _get_openai_embedding(text)
-    else:  # local
+    else:
         embedding = _get_local_embedding(text)
 
-    # Cache and persist
     cache[cache_key] = embedding
     EmbeddingCache.save_disk_cache()
 
@@ -366,7 +361,7 @@ def get_embeddings_batch(texts: list[str]) -> list[list[float]]:
             embeddings = _get_gemini_embeddings_batch(uncached_texts)
         elif provider == "openai":
             embeddings = _get_openai_embeddings_batch(uncached_texts)
-        else:  # local
+        else:
             embeddings = _get_local_embeddings_batch(uncached_texts)
 
         # Cache and assign results
