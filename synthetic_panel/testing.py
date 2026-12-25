@@ -36,7 +36,11 @@ from .config import (
     save_responses_to_disk,
     RESPONSES_PATH_GZ,
 )
-from .scoring import SSRScoringError, calculate_ssr_score
+from .scoring import (
+    SSRScoringError,
+    _average_distributions,
+    calculate_ssr_score,
+)
 
 PROMPT_SCHEMA_VERSION = 1
 DEFAULT_STIMULUS_TYPE = "headline"
@@ -95,10 +99,6 @@ __all__ = [
 ]
 
 console = Console()
-
-
-def _average_distributions(distributions: list[list[float]]) -> list[float]:
-    return [sum(d[i] for d in distributions) / len(distributions) for i in range(5)]
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
@@ -495,7 +495,7 @@ def test_variation(
 
     # Average scores and distributions
     avg_score = sum(all_scores) / len(all_scores)
-    avg_probs = [sum(p[i] for p in all_probs) / len(all_probs) for i in range(5)]
+    avg_probs = _average_distributions(all_probs)
 
     final_method = "ssr" if failed_samples == 0 else "ssr_partial"
 
@@ -578,7 +578,7 @@ async def test_variation_async(
 
     # Average scores and distributions
     avg_score = sum(all_scores) / len(all_scores)
-    avg_probs = [sum(p[i] for p in all_probs) / len(all_probs) for i in range(5)]
+    avg_probs = _average_distributions(all_probs)
 
     final_method = "ssr" if failed_samples == 0 else "ssr_partial"
 
@@ -914,9 +914,7 @@ def _process_batch_results(
 
             # Average across samples
             avg_score = sum(scores) / len(scores)
-            avg_probs = [
-                sum(d[i] for d in distributions) / len(distributions) for i in range(5)
-            ]
+            avg_probs = _average_distributions(distributions)
 
             method = "ssr" if failed_samples == 0 else "ssr_partial"
             persona_results.append(
@@ -1631,7 +1629,7 @@ def track_predictions(
 
         # Average distributions
         dists = variation_distributions[content]
-        avg_dist = [sum(d[j] for d in dists) / len(dists) for j in range(5)]
+        avg_dist = _average_distributions(dists)
 
         aggregated_results.append(
             {
