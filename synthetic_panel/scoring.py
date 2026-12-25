@@ -85,6 +85,10 @@ class SSRScoringError(Exception):
     """Raised when SSR scoring fails after retries (e.g. embedding API down)."""
 
 
+def _average_distributions(distributions: list[list[float]]) -> list[float]:
+    return [sum(d[i] for d in distributions) / len(distributions) for i in range(5)]
+
+
 def calculate_ssr_score(
     response_text: str,
     reference_statements: dict,
@@ -144,8 +148,7 @@ def calculate_ssr_score(
                 all_probs.append(set_probs)
 
             # Average probability distributions across all sets
-            n_sets = len(all_probs)
-            probs = [sum(p[i] for p in all_probs) / n_sets for i in range(5)]
+            probs = _average_distributions(all_probs)
         else:
             # Legacy single-set format (backwards compatibility)
             probs = _calculate_single_set_distribution(
