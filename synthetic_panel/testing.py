@@ -232,6 +232,10 @@ def score_reaction_handoff(
             int(record.get("sample_index", -1)),
         )
         if key in expected_keys:
+            if key in by_key:
+                raise SeamInputError(
+                    f"duplicate reaction sample {key!r}: supply one record per sample"
+                )
             by_key[key] = record
 
     missing_keys = sorted(expected_keys - set(by_key))
@@ -342,7 +346,7 @@ def score_reaction_handoff(
                 "distribution": _average_distributions(distributions),
                 "sample_scores": scores,
                 "score_spread": score_spread,
-                "embedding_distance": embedding_distance,
+                "embedding_distance": embedding_distance if pairwise_distances else None,
             }
 
     per_variant = {}
@@ -493,7 +497,6 @@ def test_variation(
     avg_score = sum(all_scores) / len(all_scores)
     avg_probs = [sum(p[i] for p in all_probs) / len(all_probs) for i in range(5)]
 
-    # Scoring method: "ssr" if all succeeded, "ssr_partial" if some failed
     final_method = "ssr" if failed_samples == 0 else "ssr_partial"
 
     # Return first response for display (representative sample)
@@ -542,7 +545,6 @@ async def test_variation_async(
     persona_prompt = build_persona_prompt(persona_data)
     stimulus_prompt = get_stimulus_prompt(stimulus_type, content, context)
 
-    # Generate n samples concurrently
     async def generate_and_score():
         response = await generate_response_async(
             client_info, persona_prompt, stimulus_prompt, semaphore
@@ -554,7 +556,6 @@ async def test_variation_async(
         except SSRScoringError:
             return response, None, None, "failed"
 
-    # Run all samples concurrently
     results = await asyncio.gather(*[generate_and_score() for _ in range(n_samples)])
 
     all_responses = [r[0] for r in results]
@@ -643,7 +644,6 @@ def _create_batch_requests(
         persona_skip = skip_indices.get(persona_name, set())
 
         for var_idx, variation in enumerate(variations):
-            # Skip cached variations
             if var_idx in persona_skip:
                 continue
 
@@ -733,7 +733,6 @@ async def _submit_and_poll_batch(
     Returns:
         Completed batch object with results_url
     """
-    # Submit batch
     console.print(f"[cyan]Submitting batch of {len(requests)} requests...[/cyan]")
     batch_id, batch = _submit_batch(requests)
 
@@ -788,7 +787,6 @@ def _retrieve_batch_results(batch) -> dict[str, str]:
     """
     import anthropic
 
-    # Check batch has results
     if not batch.results_url:
         console.print("[red]Batch has no results URL - may have failed entirely[/red]")
         return {}
@@ -849,7 +847,6 @@ def _process_batch_results(
         persona_cached = cached_results.get(persona_name, {})
 
         for var_idx, variation in enumerate(variations):
-            # Check if this variation was cached
             if var_idx in persona_cached:
                 persona_results.append(persona_cached[var_idx])
                 continue
@@ -933,7 +930,6 @@ def _process_batch_results(
                 }
             )
 
-        # Sort by score descending
         persona_results.sort(key=lambda x: x["score"], reverse=True)
         all_results[persona_name] = persona_results
 
@@ -964,7 +960,6 @@ def prepare_batch_context(
     """
     personas_data = load_personas()
 
-    # Determine which personas to test
     requested_persona = persona_filter or test_config.get("persona")
     test_personas = _resolve_test_personas(personas_data, requested_persona)
 
@@ -1077,7 +1072,6 @@ async def run_test_batch(
 
     personas_data = load_personas()
 
-    # Determine which personas to test
     requested_persona = persona_filter or test_config.get("persona")
     test_personas = _resolve_test_personas(personas_data, requested_persona)
 
@@ -1088,7 +1082,6 @@ async def run_test_batch(
         test_config.get("reference_statements") or load_default_anchors()
     )
 
-    # Generate test ID for tracking
     test_id = (
         test_config.get("test_id")
         or f"batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
@@ -1164,7 +1157,6 @@ async def run_test_batch(
             for var_idx in range(len(variations)):
                 if var_idx in cached_results.get(persona_name, {}):
                     results_list.append(cached_results[persona_name][var_idx])
-            # Sort by score descending
             results_list.sort(key=lambda x: x.get("score", 0), reverse=True)
             all_results[persona_name] = results_list
 
@@ -1187,10 +1179,8 @@ async def run_test_batch(
         context=context,
     )
 
-    # Submit and poll
     batch = await _submit_and_poll_batch(requests, poll_interval)
 
-    # Retrieve results
     results = _retrieve_batch_results(batch)
 
     all_results = _process_batch_results(
@@ -1254,7 +1244,6 @@ async def run_test_async(
     personas_data = load_personas()
     semaphore = asyncio.Semaphore(max_concurrent)
 
-    # Determine which personas to test
     requested_persona = persona_filter or test_config.get("persona")
     test_personas = _resolve_test_personas(personas_data, requested_persona)
 
@@ -1265,7 +1254,6 @@ async def run_test_async(
         test_config.get("reference_statements") or load_default_anchors()
     )
 
-    # Generate test ID for tracking
     test_id = (
         test_config.get("test_id") or f"test_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     )
@@ -1320,7 +1308,6 @@ async def run_test_async(
                     f"Testing {len(variations)} variations concurrently...", total=None
                 )
 
-                # Track cache hits for this persona
                 cache_hits = 0
                 cache_misses = 0
 
@@ -1328,7 +1315,6 @@ async def run_test_async(
                 async def test_with_index(idx: int, variation: str):
                     nonlocal cache_hits, cache_misses
                     try:
-                        # Check cache first if enabled
                         if use_cache:
                             cached = get_cached_result(
                                 content=variation,
@@ -1360,7 +1346,6 @@ async def run_test_async(
                     *[test_with_index(i, v) for i, v in enumerate(variations)]
                 )
 
-                # Show cache stats if any hits
                 if cache_hits > 0:
                     console.print(
                         f"[dim]Cache: {cache_hits} hits, {cache_misses} API calls[/dim]"
@@ -1434,7 +1419,6 @@ def run_test(
     personas_data = load_personas()
     client_info = get_llm_client()
 
-    # Determine which personas to test
     requested_persona = persona_filter or test_config.get("persona")
     test_personas = _resolve_test_personas(personas_data, requested_persona)
 
@@ -1445,7 +1429,6 @@ def run_test(
         test_config.get("reference_statements") or load_default_anchors()
     )
 
-    # Generate test ID for tracking
     test_id = (
         test_config.get("test_id") or f"test_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     )
@@ -1497,7 +1480,6 @@ def run_test(
                 results.append(result)
                 progress.advance(task)
 
-        # Sort by score descending
         results.sort(key=lambda x: x["score"], reverse=True)
         all_results[persona_name] = results
 
@@ -1546,7 +1528,6 @@ def display_results(persona_name: str, persona_full_name: str, results: list):
         filled = int((score - 1) / 4 * 10)
         bar = "█" * filled + "░" * (10 - filled)
 
-        # Truncate variation for display
         variation = result["content"]
         if len(variation) > 47:
             variation = variation[:47] + "..."
@@ -1678,7 +1659,7 @@ def track_predictions(
         config_changed = False
         current_fp = config_metadata.get("config", {}).get("fingerprint", "")
 
-        for r in duplicates[:3]:  # Show first 3
+        for r in duplicates[:3]:
             pt = r.metadata["prior_tests"]
             content_preview = (
                 r.variation_content[:40] + "..."
