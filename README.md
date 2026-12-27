@@ -99,7 +99,7 @@ Optional API embedding providers can be configured with `SSR_EMBEDDING_PROVIDER=
 
 ## Limitations
 
-- Neither the ranking nor the 1-5 scores predict how real people will respond.
+- Neither the ranking nor the 1-5 scores have been shown to predict how real people will respond.
 - Default anchors are generic and may not reflect the language of your niche.
 - Synthetic responses inherit the strengths and weaknesses of the AI agent that generated them.
 - Local embedding quality depends on the selected sentence-transformers model.

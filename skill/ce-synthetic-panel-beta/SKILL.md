@@ -16,7 +16,7 @@ Use this skill when a member wants to hear how a customer persona they describe 
 - Generate each sample as an independent in-context draw. Never produce all samples as one list in a single generation.
 - Preserve the third-person framing already present in every emitted prompt. Do not rewrite the prompt into first person.
 - Use the panel to find objections and ideas, and leave the choice of winner to real people. On 98 published email tests with known winners, the top-ranked variant was the real winner 44 times, about the same as a coin flip.
-- If the comparability verdict is `not_comparable`, tell the member to re-run with fresh independent samples rather than trusting the ranking.
+- If the comparability verdict is `not_comparable`, re-run with fresh independent samples before reporting what the panel said.
 
 ## One-Time Install
 
@@ -106,8 +106,8 @@ Report:
 - The objections, questions and misreadings in the reactions to each variant, quoting the reaction text, and what each one suggests changing in the next draft. This is the main result.
 - The ranking and scores, last, with the 44-in-98 result beside them so the member does not take the top score as the winner.
 
-If the member has to choose between two subject lines without a live test, compare them directly: ask which one more people would open, in two separate contexts with the order swapped. If the two answers disagree, call it too close to tell. On the same 98 tests, Claude Opus asked this way was right about 3 times in 4.
+If the member has to choose between two subject lines without a live test, compare them directly: give two fresh Claude Opus subagents only the two subject lines, with none of the panel results and the order swapped between them, and ask each which one more people would open. If the two answers disagree, call it too close to tell. On the same 98 tests, Claude Opus asked this way was right about 3 times in 4.
 
 When `comparability.verdict` is `not_comparable`, lead with that. Name the issue if available, and re-run fresh independent samples before reporting what the panel said.
 
-For a single-variant run, report the reactions the same way. There is no ranking.
+For a single-variant run, report the reactions the same way and leave out the one-row ranking.
