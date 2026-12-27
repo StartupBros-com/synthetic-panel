@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Synthetic Panel Beta
 
-Use this skill when a member wants to compare marketing-copy variants against a customer persona they describe conversationally. Keep the workflow script-first: the CLI emits deterministic prompts and scores returned reactions; Claude Code handles the interview, independent reaction generation, and final explanation.
+Use this skill when a member wants to hear how a customer persona they describe conversationally reacts to marketing-copy variants. Keep the workflow script-first: the CLI emits deterministic prompts and scores returned reactions; Claude Code handles the interview, independent reaction generation, and final explanation.
 
 ## Operating Rules
 
@@ -15,7 +15,7 @@ Use this skill when a member wants to compare marketing-copy variants against a 
 - Before the first scoring run, tell the member: `The first local scoring run downloads a sentence-transformers embedding model. The default model download is about 88 MB; the size varies by model and what is already cached. This is separate from the package dependencies installed below. It can take several minutes and may look quiet while it downloads.`
 - Generate each sample as an independent in-context draw. Never produce all samples as one list in a single generation.
 - Preserve the third-person framing already present in every emitted prompt. Do not rewrite the prompt into first person.
-- Present rankings as relative comparisons. Label absolute 1-5 scores as directional.
+- Use the panel to find objections and ideas, and leave the choice of winner to real people. On 98 published email tests with known winners, the top-ranked variant was the real winner 44 times, about the same as a coin flip.
 - If the comparability verdict is `not_comparable`, tell the member to re-run with fresh independent samples rather than trusting the ranking.
 
 ## One-Time Install
@@ -103,10 +103,11 @@ If the model download or scoring fails, surface the one-line CLI error and fix m
 Report:
 
 - The comparability verdict and its message.
-- The relative ranking of variants with concise reasoning based on `reasoning_excerpt` and the reaction text.
-- Directional absolute scores, clearly labeled as directional rather than calibrated market truth.
-- A caution that v1 uses relative comparison and generic anchors.
+- The objections, questions and misreadings in the reactions to each variant, quoting the reaction text, and what each one suggests changing in the next draft. This is the main result.
+- The ranking and scores, last, with the 44-in-98 result beside them so the member does not take the top score as the winner.
 
-When `comparability.verdict` is `not_comparable`, lead with that. Explain that the ranking should not be trusted, name the issue if available, and re-run fresh independent samples before advising on a winner.
+If the member has to choose between two subject lines without a live test, compare them directly: ask which one more people would open, in two separate contexts with the order swapped. If the two answers disagree, call it too close to tell. On the same 98 tests, Claude Opus asked this way was right about 3 times in 4.
 
-For a single-variant run, report the directional score and explain that ranking requires two or more variants.
+When `comparability.verdict` is `not_comparable`, lead with that. Name the issue if available, and re-run fresh independent samples before reporting what the panel said.
+
+For a single-variant run, report the reactions the same way. There is no ranking.
